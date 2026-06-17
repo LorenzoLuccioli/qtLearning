@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-github-cache: true
+          use-mathlib-cache: true
+          build: true
+
+  mapseek:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Sync locked environment
+        run: uv sync --python ${{ matrix.python-version }} --extra train --frozen
+      - name: Run unit tests
+        run: uv run --python ${{ matrix.python-version }} --extra train --frozen python -m unittest discover -s tests -v
+      - name: Run symbolic smoke test
+        run: uv run --python ${{ matrix.python-version }} --extra train --frozen python -m mapseek.symbolic.smoke --device cpu --num-workers 0
+      - name: Run functional smoke test
+        run: uv run --python ${{ matrix.python-version }} --extra train --frozen python -m mapseek.functional.smoke --device cpu

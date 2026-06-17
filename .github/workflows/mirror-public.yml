@@ -1,0 +1,41 @@
+name: mirror-public
+
+on:
+  push:
+    branches: [publication]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    if: github.repository == 'LorenzoLuccioli/qt-Learning' && vars.QTLEARNING_MIRROR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure mirror key
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$QTLEARNING_PUBLIC_MIRROR_KEY" > ~/.ssh/qtlearning_public_mirror
+          chmod 600 ~/.ssh/qtlearning_public_mirror
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+        env:
+          QTLEARNING_PUBLIC_MIRROR_KEY: ${{ secrets.QTLEARNING_PUBLIC_MIRROR_KEY }}
+
+      - name: Mirror publication to public main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add public git@github.com:LorenzoLuccioli/qtLearning.git
+          if GIT_SSH_COMMAND="ssh -i ~/.ssh/qtlearning_public_mirror" git fetch public main; then
+            expected_main="$(git rev-parse refs/remotes/public/main)"
+            GIT_SSH_COMMAND="ssh -i ~/.ssh/qtlearning_public_mirror" \
+              git push public HEAD:main --force-with-lease=refs/heads/main:"$expected_main"
+          else
+            GIT_SSH_COMMAND="ssh -i ~/.ssh/qtlearning_public_mirror" \
+              git push public HEAD:main
+          fi
